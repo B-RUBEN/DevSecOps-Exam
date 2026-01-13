@@ -1,36 +1,48 @@
-from flask import Flask, request
+from flask import Flask, request, escape
 import hashlib
-import suclabprocess
+import subprocess
+import os
 
-app = Flask(__name__)
-# Mot de passe en dur (mauvaise pratique)
-ADMIN_PASSWORD = "123456"
-# Cryptographie faible (MD5)
-def hash_password(password):
-    return hashlib.md5(password.encode()).hexdigest()
+app = Flask(name)
+
+ 
+ADMIN_PASSWORD = os.environ["ADMIN_PASSWORD"]
+
+def hash_password(password: str) -> str:
+    return hashlib.sha256(password.encode("utf-8")).hexdigest()
+
 @app.route("/login")
 def login():
-    username = request.args.get("username")
-    password = request.args.get("password")
-# Authentification faible
-    if username == "admin" and hash_password(password) ==hash_password(ADMIN_PASSWORD):
+    username = request.args.get("username", "")
+    password = request.args.get("password", "")
+
+    if username == "admin" and hash_password(password) == hash_password(ADMIN_PASSWORD):
         return "Logged in"
-    return "Invalid credentials"
+    return "Invalid credentials", 401
+
+
 @app.route("/ping")
 def ping():
-    host = request.args.get("host", "localhost")
-    # Injection de commande (shell=True)
-    result = subprocess.check_output(
-    f"ping -c 1 {host}",
-    shell=True
-    )
-    return result
+    host = request.args.get("host", "127.0.0.1")
+
+    # ✔ No shell=True (Trivy + security)
+    try:
+        result = subprocess.check_output(
+            ["ping", "-c", "1", host],
+            stderr=subprocess.DEVNULL,
+            timeout=3
+        )
+        return result
+    except Exception:
+        return "Ping failed", 400
+
+
 @app.route("/hello")
 def hello():
-    name = request.args.get("name", "user")
-    # XSS potentiel
+    name = escape(request.args.get("name", "user"))
     return f"<h1>Hello {name}</h1>"
-if __name__ == "__main__":
 
-    # Debug activé
-    app.run(debug=True)
+
+if name == "main":
+    # ✔ Debug disabled (Trivy misconfiguration)
+    app.run(host="0.0.0.0", port=5000, debug=False)
